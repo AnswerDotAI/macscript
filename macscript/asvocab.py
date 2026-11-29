@@ -30,7 +30,7 @@ _kinds = {b'p': 'property', b'e': 'element', b'c': 'command'}
 
 
 def vocab(app, pat: str = '') -> list[tuple[str, str]]:
-    "Search live `appscript` proxy `app`'s terminology for names matching case-insensitive regex `pat`, returning sorted `(kind, name)` rows."
+    "Search live `appscript` proxy `app`'s terminology for names matching case-insensitive regex `pat`, returning sorted `(kind, name)` rows (`kind` is `'property'`, `'element'`, `'command'`, `'class'`, or `'enum'`)."
     r = re.compile(pat, re.I)
     ad = app.AS_appdata
     res = [(_kinds[v[0]], n) for n,v in ad.referencebyname().items() if r.search(n)]
@@ -38,8 +38,13 @@ def vocab(app, pat: str = '') -> list[tuple[str, str]]:
     return sorted(res)
 
 
-def props(ref, pat: str | None = None, maxlen: int = 80, timeout: int = 15) -> dict[str, str]:
-    "Return `ref.properties.get()` as a `{name: truncated_repr}` dict, optionally filtered by case-insensitive regex `pat`."
+def props(
+    ref,                    # Live `appscript` object reference
+    pat: str | None = None, # Optional case-insensitive regex filtering property names
+    maxlen: int = 80,       # Truncate each property's `repr` past this many characters
+    timeout: int = 15,      # AppleEvent timeout in seconds
+) -> dict[str, str]:        # `{property_name: truncated_repr}` mapping
+    "Return `ref.properties.get()` as a readable `{name: truncated_repr}` dict, optionally filtered by `pat`."
     r = re.compile(pat, re.I) if pat else None
     res = {}
     for key, v in ref.properties.get(timeout=timeout).items():
@@ -103,7 +108,7 @@ def sd(name: str, path) -> str:
 
 
 def sdfind(pat: str, path, maxlen: int = 80) -> list[tuple[str, str, str]]:
-    "Search `.sdef` names and descriptions for case-insensitive regex `pat`, returning `(kind, name, description)` rows with child nodes as `parent.name`."
+    "Search `.sdef` names and descriptions for case-insensitive regex `pat`, returning `(kind, name, description)` rows with child nodes as `parent.name` and descriptions truncated past `maxlen` characters."
     r = re.compile(pat, re.I)
     res = []
     root = _sdef(path)

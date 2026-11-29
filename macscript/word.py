@@ -65,7 +65,7 @@ def set_text(doc, text: str, timeout: int | None = None) -> None:
 
 
 def doc_text(doc, timeout: int | None = None) -> str | None:
-    "Return `doc`'s body text with CR line endings normalized to LF."
+    "Return `doc`'s body text with CR line endings normalized to LF, or `None` if missing."
     return _val(doc.text_object.content.get(timeout=timeout or TIMEOUT))
 
 
@@ -178,7 +178,7 @@ def sd(name: str) -> str:
 
 
 def sdfind(pat: str, maxlen: int = 80) -> list[tuple[str, str, str]]:
-    """Search Word's bundled `.sdef` scripting names and descriptions by regex, returning `(kind, name, description)` rows.
+    """Search Word's bundled `.sdef` scripting names and descriptions by regex, returning `(kind, name, description)` rows (truncating descriptions past `maxlen` characters).
 
     ```{python}
     assert 'save as' in str(sd('save_as'))
