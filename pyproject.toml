@@ -30,6 +30,8 @@ dev = [
 Homepage = "https://github.com/AnswerDotAI/macscript"
 Documentation = "https://AnswerDotAI.github.io/macscript/"
 
+[project.entry-points.nbdev]
+macscript = "macscript._modidx:d"
 [tool.setuptools.dynamic]
 version = { attr = "macscript.__version__" }
 

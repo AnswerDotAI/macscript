@@ -1,4 +1,21 @@
-"Ergonomic exploration of an appscript app's scripting vocabulary: live terminology tables, plus the sdef XML for full docs."
+"""Inspect live `appscript` terminology tables and `.sdef` XML documentation for any scriptable macOS application.
+
+`macscript.asvocab` is not re-exported from `macscript`; import from it directly.
+
+```python
+from appscript import app
+from macscript.asvocab import *
+
+finder = app('Finder')
+vocab(finder, 'selection|window')
+props(finder, 'name')
+```
+
+`sd` raises `KeyError` when a command, class, or enumeration name is not found in the `.sdef` file.
+"""
+# - order: 2
+# - title: Scripting Vocabulary
+
 import re
 from functools import cache
 from aem import AEEnum
@@ -8,16 +25,29 @@ __all__ = ['vocab', 'props', 'sd', 'sdfind']
 
 _kinds = {b'p': 'property', b'e': 'element', b'c': 'command'}
 
-def vocab(app, pat=''):
-    "Search `app`'s terminology for names matching regex `pat` (case-insensitive), as sorted (kind, name) rows"
+
+"""## Live terminology and properties"""
+
+
+def vocab(
+    app,          # Live `appscript.app(...)` application proxy
+    pat: str = '',# Case-insensitive regex filtering terminology names
+) -> list[tuple[str, str]]: # Sorted `(kind, name)` rows where `kind` is `'property'`, `'element'`, `'command'`, `'class'`, or `'enum'`
+    "Search `app`'s live terminology for names matching regex `pat`."
     r = re.compile(pat, re.I)
     ad = app.AS_appdata
     res = [(_kinds[v[0]], n) for n,v in ad.referencebyname().items() if r.search(n)]
     res += [('enum' if isinstance(v, AEEnum) else 'class', n) for n,v in ad.typebyname().items() if r.search(n)]
     return sorted(res)
 
-def props(ref, pat=None, maxlen=80, timeout=15):
-    "`ref.properties.get()` as a readable {name: truncated-repr} dict, optionally filtered by regex `pat`"
+
+def props(
+    ref,                 # Live `appscript` object reference
+    pat: str | None = None, # Optional case-insensitive regex filtering property names
+    maxlen: int = 80,    # Truncate each property's `repr` past this many characters
+    timeout: int = 15,   # AppleEvent timeout in seconds
+) -> dict[str, str]:     # `{property_name: truncated_repr}` mapping
+    "Return `ref.properties.get()` as a readable `{name: truncated_repr}` dict, optionally filtered by `pat`."
     r = re.compile(pat, re.I) if pat else None
     res = {}
     for key, v in ref.properties.get(timeout=timeout).items():
@@ -26,7 +56,6 @@ def props(ref, pat=None, maxlen=80, timeout=15):
         s = repr(v)
         res[n] = s if len(s) <= maxlen else s[:maxlen] + '...'
     return res
-
 class _Doc(str):
     def __repr__(self): return str(self)
 
@@ -67,15 +96,29 @@ def _fmt_enum(c):
 _fmts = {'command': _fmt_cmd, 'class': _fmt_cls, 'enumeration': _fmt_enum}
 _children = ('parameter', 'property', 'enumerator')
 
-def sd(name, path):
-    "Full sdef doc for `name` (a command, class, or enumeration; underscore and space spellings both work), with types and descriptions"
+"""## SDEF documentation
+
+Pass an explicit path to an application's `.sdef` XML file to read full type signatures and descriptions without launching the application.
+"""
+
+
+def sd(
+    name: str, # Command, class, or enumeration name (underscore and space spellings both work)
+    path,      # Path to the application's `.sdef` XML file
+) -> str:      # Pretty-printed string with full types, parameters, properties, and descriptions
+    "Return full `.sdef` documentation for `name`, including types and descriptions."
     n = name.replace('_', ' ')
     nodes = [e for tag in _fmts for e in _sdef(path).iter(tag) if e.get('name') in (n, name)]
     if not nodes: raise KeyError(f'{name!r} not found in sdef; try sdfind')
     return _Doc('\n\n'.join('\n'.join(_fmts[e.tag](e)) for e in nodes))
 
-def sdfind(pat, path, maxlen=80):
-    "Search sdef names and descriptions for regex `pat`, as (kind, name, description) rows; child nodes show as parent.name"
+
+def sdfind(
+    pat: str,         # Case-insensitive regex matched against element names and descriptions
+    path,             # Path to the application's `.sdef` XML file
+    maxlen: int = 80, # Truncate descriptions past this many characters
+) -> list[tuple[str, str, str]]: # `(kind, name, description)` rows with child nodes shown as `parent.name`
+    "Search `.sdef` names and descriptions for regex `pat`."
     r = re.compile(pat, re.I)
     res = []
     root = _sdef(path)
