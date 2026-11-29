@@ -47,73 +47,49 @@ def _val(x):
 """
 
 
-def new_doc(
-    timeout: int | None = None, # AppleEvent timeout in seconds (defaults to `TIMEOUT`)
-):                              # New Word document reference
+def new_doc(timeout: int | None = None):
     "Create an empty Word document and return its reference."
     return word().make(new=k.document, timeout=timeout or TIMEOUT)
 
 
-def open_doc(
-    path: str | Path,           # Path to a document file on disk
-    timeout: int | None = None, # AppleEvent timeout in seconds (defaults to `TIMEOUT`)
-):                              # Opened Word document reference
+def open_doc(path: str | Path, timeout: int | None = None):
     "Open `path` in Microsoft Word and return the document reference."
     p = Path(path).expanduser().resolve()
     word().open(mactypes.Alias(str(p)), timeout=timeout or TIMEOUT)
     return word().documents[p.name]
 
 
-def set_text(
-    doc,                        # Word document reference
-    text: str,                  # Replacement body text
-    timeout: int | None = None, # AppleEvent timeout in seconds (defaults to `TIMEOUT`)
-) -> None:
+def set_text(doc, text: str, timeout: int | None = None) -> None:
     "Replace `doc`'s body text."
     doc.text_object.content.set(text, timeout=timeout or TIMEOUT)
 
 
-def doc_text(
-    doc,                        # Word document reference
-    timeout: int | None = None, # AppleEvent timeout in seconds (defaults to `TIMEOUT`)
-) -> str | None:                # Normalized body text (LF line endings), or `None` if missing
+def doc_text(doc, timeout: int | None = None) -> str | None:
     "Return `doc`'s body text with CR line endings normalized to LF."
     return _val(doc.text_object.content.get(timeout=timeout or TIMEOUT))
 
 
-def save_docx(
-    doc,                        # Word document reference
-    path: str | Path,           # Destination `.docx` path
-    timeout: int | None = None, # AppleEvent timeout in seconds (defaults to `TIMEOUT`)
-):                              # Fresh Word document reference (prior reference becomes stale after rename)
+def save_docx(doc, path: str | Path, timeout: int | None = None):
     "Save `doc` as `.docx` to `path` and return its fresh document reference."
     p = Path(path).expanduser().resolve()
     doc.save_as(file_name=str(p), file_format=k.format_document_default, timeout=timeout or TIMEOUT)
     return word().documents[p.name]
 
 
-def save_pdf(
-    doc,                        # Word document reference
-    path: str | Path,           # Destination `.pdf` path
-    timeout: int | None = None, # AppleEvent timeout in seconds (defaults to `TIMEOUT`)
-) -> Path:                      # Resolved output PDF path
+def save_pdf(doc, path: str | Path, timeout: int | None = None) -> Path:
     "Export `doc` as PDF to `path` and return the resolved `Path`."
     p = Path(path).expanduser().resolve()
     doc.save_as(file_name=str(p), file_format=k.format_PDF, timeout=timeout or TIMEOUT)
     return p
 
 
-def close_doc(
-    doc,                        # Word document reference
-    save: bool = False,         # Save pending changes before closing?
-    timeout: int | None = None, # AppleEvent timeout in seconds (defaults to `TIMEOUT`)
-) -> None:
+def close_doc(doc, save: bool = False, timeout: int | None = None) -> None:
     "Close `doc`, discarding unsaved changes unless `save=True`."
     doc.close(saving=k.yes if save else k.no, timeout=timeout or TIMEOUT)
 
 
 @cache
-def word(): # Cached `appscript` proxy for Microsoft Word
+def word():
     "Return the cached Microsoft Word `appscript` proxy (`terms='sdef'` is required for full Word terminology)."
     return app('Microsoft Word', terms='sdef')
 
@@ -124,14 +100,12 @@ def word(): # Cached `appscript` proxy for Microsoft Word
 """
 
 
-def win_pic(
-    path: str | Path, # Output PNG path
-) -> Path:            # Resolved output PNG path
+def win_pic(path: str | Path) -> Path:
     "Capture Word's frontmost document window (occluded is fine) to a PNG at `path`."
     return win2png(win_id(), path)
 
 
-def win_id() -> int: # CGWindow ID of Word's frontmost document window on the current Space
+def win_id() -> int:
     "Return the CGWindow ID of Microsoft Word's frontmost document window on the current Space."
     wins = Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionOnScreenOnly|Quartz.kCGWindowListExcludeDesktopElements, Quartz.kCGNullWindowID)
     ids = [w['kCGWindowNumber'] for w in wins if w['kCGWindowOwnerName']=='Microsoft Word' and w['kCGWindowLayer']==0]
@@ -139,10 +113,7 @@ def win_id() -> int: # CGWindow ID of Word's frontmost document window on the cu
     return ids[0]
 
 
-def win2png(
-    wid: int,         # CGWindow ID from `win_id`
-    path: str | Path, # Output PNG path
-) -> Path:            # Resolved output PNG path
+def win2png(wid: int, path: str | Path) -> Path:
     "Capture the window with CGWindow ID `wid` (occluded is fine; off-Space windows are not capturable) to a PNG at `path`."
     # CGWindowListCreateImage is deprecated (successor: ScreenCaptureKit, async/delegate API) but works through macOS 26
     img = Quartz.CGWindowListCreateImage(Quartz.CGRectNull, Quartz.kCGWindowListOptionIncludingWindow, wid, Quartz.kCGWindowImageBoundsIgnoreFraming)
@@ -160,9 +131,7 @@ Dialog helpers talk to System Events so they still work while Word's own event q
 """
 
 
-def dlg_read(
-    timeout: int | None = None, # System Events timeout in seconds (defaults to `UI_TIMEOUT`)
-) -> tuple[list[str], str] | None: # `(button_names, message_text)`, or `None` when the front window is not a dialog
+def dlg_read(timeout: int | None = None) -> tuple[list[str], str] | None:
     "Read the front modal dialog window as `(button_names, message_text)`, or `None` if no dialog is frontmost."
     to = timeout or UI_TIMEOUT
     wp = word_proc()
@@ -174,18 +143,13 @@ def dlg_read(
     return btns, txt
 
 
-def dlg_click(
-    label: str,                 # Button label to click on the front dialog window
-    timeout: int | None = None, # System Events timeout in seconds (defaults to `UI_TIMEOUT`)
-) -> None:
+def dlg_click(label: str, timeout: int | None = None) -> None:
     "Click button `label` on Word's front dialog window."
     word_proc().windows[1].buttons[label].click(timeout=timeout or UI_TIMEOUT)
 
 
-def dismiss_dlgs(
-    wait: float = 1, # Seconds to poll for each chained dialog
-) -> list[str]:      # Message texts from each dismissed dialog
-    "Dismiss Word's modal dialogs (clicking `OK`, else `No`, else the first button) and return their message texts."
+def dismiss_dlgs(wait: float = 1) -> list[str]:
+    "Poll up to `wait` seconds per chained dialog, dismissing Word's modal dialogs (clicking `OK`, else `No`, else the first button) and returning their message texts."
     msgs = []
     while True:
         end = time.time() + wait
@@ -197,7 +161,7 @@ def dismiss_dlgs(
 
 
 @cache
-def word_proc(): # Cached System Events process proxy for Microsoft Word
+def word_proc():
     "Return the cached System Events proxy for Word's process, used for driving dialogs while Word's event queue is blocked."
     return app('System Events').processes['Microsoft Word']
 
@@ -208,18 +172,13 @@ Word's `.sdef` dictionary is bundled, so you can search commands, classes, and e
 """
 
 
-def sd(
-    name: str, # Word command, class, or enumeration name (underscore and space spellings both work)
-) -> str:      # Pretty-printed scripting documentation
-    "Return full scripting documentation for a Word command, class, or enumeration."
+def sd(name: str) -> str:
+    "Return full scripting documentation for a Word command, class, or enumeration (underscore and space spellings both work)."
     return asvocab.sd(name, SDEF)
 
 
-def sdfind(
-    pat: str,         # Case-insensitive regex matched against Word scripting names and descriptions
-    maxlen: int = 80, # Truncate descriptions past this many characters
-) -> list[tuple[str, str, str]]: # `(kind, name, description)` rows
-    """Search Word's bundled `.sdef` scripting names and descriptions by regex.
+def sdfind(pat: str, maxlen: int = 80) -> list[tuple[str, str, str]]:
+    """Search Word's bundled `.sdef` scripting names and descriptions by regex, returning `(kind, name, description)` rows.
 
     ```{python}
     assert 'save as' in str(sd('save_as'))

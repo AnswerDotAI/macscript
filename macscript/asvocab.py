@@ -29,11 +29,8 @@ _kinds = {b'p': 'property', b'e': 'element', b'c': 'command'}
 """## Live terminology and properties"""
 
 
-def vocab(
-    app,          # Live `appscript.app(...)` application proxy
-    pat: str = '',# Case-insensitive regex filtering terminology names
-) -> list[tuple[str, str]]: # Sorted `(kind, name)` rows where `kind` is `'property'`, `'element'`, `'command'`, `'class'`, or `'enum'`
-    "Search `app`'s live terminology for names matching regex `pat`."
+def vocab(app, pat: str = '') -> list[tuple[str, str]]:
+    "Search live `appscript` proxy `app`'s terminology for names matching case-insensitive regex `pat`, returning sorted `(kind, name)` rows."
     r = re.compile(pat, re.I)
     ad = app.AS_appdata
     res = [(_kinds[v[0]], n) for n,v in ad.referencebyname().items() if r.search(n)]
@@ -41,13 +38,8 @@ def vocab(
     return sorted(res)
 
 
-def props(
-    ref,                 # Live `appscript` object reference
-    pat: str | None = None, # Optional case-insensitive regex filtering property names
-    maxlen: int = 80,    # Truncate each property's `repr` past this many characters
-    timeout: int = 15,   # AppleEvent timeout in seconds
-) -> dict[str, str]:     # `{property_name: truncated_repr}` mapping
-    "Return `ref.properties.get()` as a readable `{name: truncated_repr}` dict, optionally filtered by `pat`."
+def props(ref, pat: str | None = None, maxlen: int = 80, timeout: int = 15) -> dict[str, str]:
+    "Return `ref.properties.get()` as a `{name: truncated_repr}` dict, optionally filtered by case-insensitive regex `pat`."
     r = re.compile(pat, re.I) if pat else None
     res = {}
     for key, v in ref.properties.get(timeout=timeout).items():
@@ -102,23 +94,16 @@ Pass an explicit path to an application's `.sdef` XML file to read full type sig
 """
 
 
-def sd(
-    name: str, # Command, class, or enumeration name (underscore and space spellings both work)
-    path,      # Path to the application's `.sdef` XML file
-) -> str:      # Pretty-printed string with full types, parameters, properties, and descriptions
-    "Return full `.sdef` documentation for `name`, including types and descriptions."
+def sd(name: str, path) -> str:
+    "Return full `.sdef` documentation for command, class, or enumeration `name` (underscore and space spellings both work)."
     n = name.replace('_', ' ')
     nodes = [e for tag in _fmts for e in _sdef(path).iter(tag) if e.get('name') in (n, name)]
     if not nodes: raise KeyError(f'{name!r} not found in sdef; try sdfind')
     return _Doc('\n\n'.join('\n'.join(_fmts[e.tag](e)) for e in nodes))
 
 
-def sdfind(
-    pat: str,         # Case-insensitive regex matched against element names and descriptions
-    path,             # Path to the application's `.sdef` XML file
-    maxlen: int = 80, # Truncate descriptions past this many characters
-) -> list[tuple[str, str, str]]: # `(kind, name, description)` rows with child nodes shown as `parent.name`
-    "Search `.sdef` names and descriptions for regex `pat`."
+def sdfind(pat: str, path, maxlen: int = 80) -> list[tuple[str, str, str]]:
+    "Search `.sdef` names and descriptions for case-insensitive regex `pat`, returning `(kind, name, description)` rows with child nodes as `parent.name`."
     r = re.compile(pat, re.I)
     res = []
     root = _sdef(path)
