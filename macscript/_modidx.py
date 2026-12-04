@@ -26,6 +26,9 @@ d = { 'settings': { 'branch': 'main',
             'macscript.asvocab': { 'macscript.asvocab': ('api/asvocab.html', 'macscript/asvocab.py'),
                                    'macscript.asvocab.vocab': ('api/asvocab.html#vocab', 'macscript/asvocab.py'),
                                    'macscript.asvocab.props': ('api/asvocab.html#props', 'macscript/asvocab.py'),
+                                   'macscript.asvocab.sdefs': ('api/asvocab.html#sdefs', 'macscript/asvocab.py'),
+                                   'macscript.asvocab.sdef_path': ('api/asvocab.html#sdef_path', 'macscript/asvocab.py'),
+                                   'macscript.asvocab.app_name': ('api/asvocab.html#app_name', 'macscript/asvocab.py'),
                                    'macscript.asvocab.sd': ('api/asvocab.html#sd', 'macscript/asvocab.py'),
                                    'macscript.asvocab.sdfind': ('api/asvocab.html#sdfind', 'macscript/asvocab.py')}}}
 

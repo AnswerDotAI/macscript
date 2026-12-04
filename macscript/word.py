@@ -18,7 +18,6 @@ Screenshot helpers raise `ValueError` when no Microsoft Word window is on screen
 # - title: Microsoft Word
 
 from functools import cache
-from importlib.resources import files
 from pathlib import Path
 from appscript import app, k, mactypes
 import Quartz, time
@@ -31,7 +30,7 @@ __all__ = ['TIMEOUT', 'UI_TIMEOUT', 'new_doc', 'open_doc', 'set_text', 'doc_text
 
 TIMEOUT = 15    # default seconds for every AppleEvent; Word blocked on a modal is the failure this bounds
 UI_TIMEOUT = 3  # System Events UI queries answer near-instantly or never; this bounds the never
-SDEF = files('macscript')/'word.sdef'
+SDEF = asvocab.sdef_path('word')
 
 
 def _val(x):
@@ -172,17 +171,17 @@ Word's `.sdef` dictionary is bundled, so you can search commands, classes, and e
 """
 
 
-def sd(name: str) -> str:
-    "Return full scripting documentation for a Word command, class, or enumeration (underscore and space spellings both work)."
-    return asvocab.sd(name, SDEF)
+def sd(name: str | None = None, pat: str | None = None) -> str:
+    "Return Word scripting documentation (`sd()` lists suites; `sd(name, pat)` shows a command, class, record-type, enum, or suite)."
+    return asvocab.sd('word', name, pat)
 
 
-def sdfind(pat: str, maxlen: int = 80) -> list[tuple[str, str, str]]:
-    """Search Word's bundled `.sdef` scripting names and descriptions by regex, returning `(kind, name, description)` rows (truncating descriptions past `maxlen` characters).
+def sdfind(pat: str = '', kind: str | None = None, maxlen: int = 80) -> list[tuple[str, str, str]]:
+    """Search Word's bundled `.sdef` scripting names and descriptions by regex, returning aligned `(kind, name, description)` rows.
 
     ```{python}
     assert 'save as' in str(sd('save_as'))
     assert any(name == 'save as' for _, name, _ in sdfind('save as'))
     ```
     """
-    return asvocab.sdfind(pat, SDEF, maxlen)
+    return asvocab.sdfind('word', pat, kind=kind, maxlen=maxlen)

@@ -42,21 +42,17 @@ print(sd('save_as'))
 sdfind('bookmark')
 ```
 
-`sd` shows a command, class, or enumeration with types and descriptions. Underscores and spaces both work in names. `sdfind` searches names and descriptions with a case-insensitive regex and returns `(kind, name, description)` rows.
+`sd` shows a command, class, record-type, enumeration, or suite with types and descriptions (`sd()` lists suites; pass a regex `pat` to filter large classes). Underscores and spaces both work in names. `sdfind` searches names and descriptions with a case-insensitive regex and returns aligned `(kind, name, description)` rows.
 
-The generic helpers work with other appscript apps too:
+`macscript.asvocab` bundles 18 expanded `.sdef.gz` dictionaries (`sdefs()`) that work cross-platform with zero external dependencies, alongside macOS live `appscript` helpers:
 
 ```python
-from appscript import app
-from macscript.asvocab import vocab, props, sd, sdfind
+from macscript.asvocab import sdefs, sd, sdfind
 
-finder = app('Finder')
-vocab(finder, 'selection|window')
-props(finder, 'name')
-sd('application', path='Finder.sdef')
+sdefs()
+sd('word', 'document', 'margin')
+sdfind('safari', 'current tab')
 ```
-
-`vocab` searches an app's live terminology. `props` reads a reference's properties as a dictionary of names and truncated representations, with optional regex filtering. Generic `sd` and `sdfind` require an explicit `.sdef` path; only the Word module supplies a Word default.
 
 ## Development
 

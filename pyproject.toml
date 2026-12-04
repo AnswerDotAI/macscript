@@ -16,7 +16,10 @@ classifiers = [
   "Programming Language :: Python :: 3 :: Only",
 ]
 
-dependencies = ["appscript", "pyobjc-framework-Quartz"]
+dependencies = [
+  "appscript; sys_platform == 'darwin'",
+  "pyobjc-framework-Quartz; sys_platform == 'darwin'",
+]
 
 [project.optional-dependencies]
 dev = [
@@ -32,6 +35,9 @@ Documentation = "https://AnswerDotAI.github.io/macscript/"
 
 [project.entry-points.fastship]
 macscript = "macscript._modidx:d"
+
+[project.entry-points.pyskills]
+macscript = "macscript.skill"
 [tool.setuptools.dynamic]
 version = { attr = "macscript.__version__" }
 
@@ -39,4 +45,4 @@ version = { attr = "macscript.__version__" }
 include = ["macscript"]
 
 [tool.setuptools.package-data]
-macscript = ["word.sdef"]
+macscript = ["sdefs/*.sdef.gz"]
