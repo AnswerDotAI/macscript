@@ -36,15 +36,15 @@ def test_extensions_records_and_responds_to():
 
 
 def test_raw_xml_and_custom_sdef(tmp_path):
-    xml = ('<dictionary><suite name="Demo"><command name="greet" description="Say hello">'
+    xml = ('<dictionary><suite name="Demo"><command name="greet_user" description="Say hello">'
         '<parameter name="name" type="text" optional="yes"/></command></suite></dictionary>')
-    assert 'name: text (optional)' in sd(xml, 'greet')
-    assert 'name: text (optional)' in sd(gzip.compress(xml.encode()), 'greet')
-    assert sdfind(xml, 'hello', kind='command') == [('command', 'greet', 'Say hello')]
+    assert 'name: text (optional)' in sd(xml, 'greet_user')
+    assert 'name: text (optional)' in sd(gzip.compress(xml.encode()), 'greet_user')
+    assert sdfind(xml, 'hello', kind='command') == [('command', 'greet_user', 'Say hello')]
     assert sdfind(xml, 'hello', kind='class') == []
     path = tmp_path/'example.sdef'
     path.write_text(xml)
-    assert 'name: text (optional)' in sd(path, 'greet')
+    assert 'name: text (optional)' in sd(path, 'greet user')
 
 
 @pytest.mark.skipif(sys.platform != 'darwin', reason='macOS only')
