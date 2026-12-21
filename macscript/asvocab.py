@@ -24,12 +24,15 @@ from xml.etree import ElementTree as etree
 
 __all__ = ['vocab', 'props', 'sdefs', 'sdef_path', 'app_name', 'sd', 'sdfind']
 
+def _term(name): return name.lower().replace(' ', '_') if name else name
+
+
 _kinds = {b'p': 'property', b'e': 'element', b'c': 'command'}
 _SDEFS = files('macscript')/'sdefs'
 _APP_NAMES = {'word': 'Microsoft Word', 'excel': 'Microsoft Excel', 'powerpoint': 'Microsoft PowerPoint',
     'system_events': 'System Events', 'standard_additions': 'StandardAdditions', 'chrome': 'Google Chrome', 'textedit': 'TextEdit'}
-_ALIASES = {**{v.lower(): k for k, v in _APP_NAMES.items()}, 'msword': 'word', 'xl': 'excel', 'ppt': 'powerpoint',
-    'se': 'system_events', 'standard additions': 'standard_additions', 'osax': 'standard_additions', 'text edit': 'textedit'}
+_ALIASES = {**{_term(v): k for k, v in _APP_NAMES.items()}, 'msword': 'word', 'xl': 'excel', 'ppt': 'powerpoint',
+    'se': 'system_events', 'osax': 'standard_additions', 'text_edit': 'textedit'}
 
 
 """## Live terminology and properties (macOS)"""
@@ -75,8 +78,8 @@ class _Rows(list):
 
 
 def _app_key(app: str) -> str:
-    k = re.sub(r'[\s_-]+', ' ', app.strip().lower()).removesuffix('.app').removesuffix('.osax')
-    return _ALIASES.get(k, k.replace(' ', '_'))
+    k = re.sub(r'[\s_-]+', '_', app.strip().lower()).removesuffix('.app').removesuffix('.osax')
+    return _ALIASES.get(k, k)
 
 
 """## SDEF documentation
@@ -111,17 +114,14 @@ def _sdef(src):
 
 
 def _typ(e):
-    if e.get('type'): return ('list of ' if e.get('list')=='yes' else '') + e.get('type')
-    return ' | '.join(('list of ' if t.get('list')=='yes' else '')+t.get('type','') for t in e.findall('type'))
+    types = [e] if e.get('type') else e.findall('type')
+    return ' | '.join(('list of ' if t.get('list')=='yes' else '') + t.get('type','') for t in types)
 
 
 def _desc(e): return f' -- {e.get("description")}' if e.get('description') else ''
 
 
-def _filt(lines, r): return lines if r is None else [lines[0], *(l for l in lines[1:] if r.search(l))]
-
-
-def _fmt_cmd(c, r=None):
+def _fmt_cmd(c):
     lines = [f'command {c.get("name")}{_desc(c)}']
     dp = c.find('direct-parameter')
     if dp is not None: lines.append(f'  direct: {_typ(dp)}{_desc(dp)}')
@@ -130,10 +130,10 @@ def _fmt_cmd(c, r=None):
         lines.append(f'  {p.get("name")}: {_typ(p)}{opt}{_desc(p)}')
     res = c.find('result')
     if res is not None: lines.append(f'  result: {_typ(res)}{_desc(res)}')
-    return _filt(lines, r)
+    return lines
 
 
-def _fmt_cls(c, exts=(), r=None):
+def _fmt_cls(c, exts=()):
     tag = 'class' if c.tag == 'class-extension' else c.tag
     inh = f' < {c.get("inherits")}' if c.get('inherits') else ''
     lines = [f'{tag} {c.get("name") or c.get("extends")}{inh}{_desc(c)}']
@@ -143,15 +143,14 @@ def _fmt_cls(c, exts=(), r=None):
         for p in (*n.findall('property'), *(x for x in n.findall('contents') if x.get('hidden') != 'yes')):
             acc = ' (r/o)' if p.get('access')=='r' else ''
             lines.append(f'  {p.get("name") or "contents"}: {_typ(p)}{acc}{_desc(p)}')
-    cmds = list(dict.fromkeys(x.get('command') or x.get('name') for n in nodes for x in n.findall('responds-to') if x.get('command') or x.get('name')))
+    cmds = dict.fromkeys(cmd for n in nodes for x in n.findall('responds-to') if (cmd := x.get('command') or x.get('name')))
     if cmds: lines.append(f'  responds to: {", ".join(cmds)}')
-    return _filt(lines, r)
+    return lines
 
 
-def _fmt_enum(c, r=None):
-    lines = [f'enumeration {c.get("name")}{_desc(c)}']
-    for e in c.findall('enumerator'): lines.append(f'  {e.get("name")}{_desc(e)}')
-    return _filt(lines, r)
+def _fmt_enum(c):
+    head = f'enumeration {c.get("name")}{_desc(c)}'
+    return [head] + [f'  {e.get("name")}{_desc(e)}' for e in c.findall('enumerator')]
 
 
 _fmts = {'command': _fmt_cmd, 'class': _fmt_cls, 'record-type': _fmt_cls, 'enumeration': _fmt_enum}
@@ -159,24 +158,18 @@ _suite_tags = (('command','commands'), ('class','classes'), ('record-type','reco
 _children = ('parameter', 'property', 'enumerator', 'element', 'contents')
 
 
-def _fmt_suites(root):
-    lines = []
-    for s in root.iter('suite'):
-        cnts = ', '.join(f'{n} {lbl}' for tag, lbl in _suite_tags if (n := len(s.findall(tag))))
-        lines.append(f'{s.get("name")} ({cnts}){_desc(s)}')
-    return _Doc('\n'.join(lines))
+def _suite_summary(s):
+    counts = ', '.join(f'{n} {lbl}' for tag,lbl in _suite_tags if (n := len(s.findall(tag))))
+    return f'{s.get("name")} ({counts}){_desc(s)}'
 
 
-def _fmt_suite(s, r=None):
+def _fmt_suite(s, r):
     lines = [f'suite {s.get("name")}{_desc(s)}']
     for tag, lbl in _suite_tags:
-        names = [e.get('extends' if tag=='class-extension' else 'name') for e in s.findall(tag)]
-        if r: names = [n for n in names if n and r.search(n)]
+        entries = (e.get('extends') or e.get('name') for e in s.findall(tag))
+        names = [n for n in entries if n and (not r or r.search(n))]
         if names: lines.append(f'  {lbl}: {", ".join(names)}')
-    return _Doc('\n'.join(lines))
-
-
-def _match_name(val, names): return val is not None and val.lower() in names
+    return '\n'.join(lines)
 
 
 def sd(
@@ -187,20 +180,20 @@ def sd(
     "Return `.sdef` documentation: `sd()` lists bundled apps; `sd(app)` lists suites; `sd(app, name, pat)` shows a command, class, record-type, enumeration, or suite."
     if app is None: return _Doc('\n'.join(sdefs()))
     root = _sdef(app)
-    if name is None: return _fmt_suites(root)
-    names = {name.lower(), name.replace('_', ' ').lower()}
+    if name is None: return _Doc('\n'.join(map(_suite_summary, root.iter('suite'))))
+    key = _term(name)
     r = re.compile(pat, re.I) if pat else None
-    exts = {}
-    for e in root.iter('class-extension'): exts.setdefault((e.get('extends') or '').lower(), []).append(e)
-    nodes = [e for tag in _fmts for e in root.iter(tag) if _match_name(e.get('name'), names)]
-    if nodes:
-        out = [_fmt_cls(e, exts.get((e.get('name') or '').lower(), ()), r) if e.tag=='class' else _fmts[e.tag](e, r=r) for e in nodes]
-        if r and len(out) > 1: out = [ls for ls in out if len(ls) > 1] or out
-        return _Doc('\n\n'.join('\n'.join(ls) for ls in out))
-    ext_nodes = [e for k in names for e in exts.get(k, ())]
-    if ext_nodes: return _Doc('\n'.join(_fmt_cls(ext_nodes[0], ext_nodes[1:], r)))
-    suites = [s for s in root.iter('suite') if _match_name(s.get('name'), names)]
-    if suites: return _Doc('\n\n'.join(_fmt_suite(s, r) for s in suites))
+    exts = [e for e in root.iter('class-extension') if _term(e.get('extends'))==key]
+    blocks = [_fmt_cls(e, exts) if tag=='class' else fmt(e)
+              for tag,fmt in _fmts.items() for e in root.iter(tag) if _term(e.get('name'))==key]
+    if not blocks and exts: blocks = [_fmt_cls(exts[0], exts[1:])]
+    if blocks:
+        if r:
+            blocks = [[head, *(l for l in lines if r.search(l))] for head,*lines in blocks]
+            blocks = [b for b in blocks if len(b)>1] or blocks
+        return _Doc('\n\n'.join('\n'.join(b) for b in blocks))
+    suites = [_fmt_suite(s, r) for s in root.iter('suite') if _term(s.get('name'))==key]
+    if suites: return _Doc('\n\n'.join(suites))
     raise KeyError(f'{name!r} not found in sdef; try sdfind')
 
 
