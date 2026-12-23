@@ -133,16 +133,24 @@ def _fmt_cmd(c):
     return lines
 
 
+def _members(node):
+    for e in node:
+        if e.tag == 'element': yield 'element',e.get('type', ''),e
+        elif e.tag == 'contents':
+            if e.get('hidden') != 'yes': yield 'property',e.get('name', 'contents'),e
+        elif e.tag in ('parameter','property','enumerator'): yield e.tag,e.get('name', ''),e
+
 def _fmt_cls(c, exts=()):
     tag = 'class' if c.tag == 'class-extension' else c.tag
     inh = f' < {c.get("inherits")}' if c.get('inherits') else ''
     lines = [f'{tag} {c.get("name") or c.get("extends")}{inh}{_desc(c)}']
     nodes = (c, *exts)
     for n in nodes:
-        for e in n.findall('element'): lines.append(f'  element: {e.get("type")}')
-        for p in (*n.findall('property'), *(x for x in n.findall('contents') if x.get('hidden') != 'yes')):
-            acc = ' (r/o)' if p.get('access')=='r' else ''
-            lines.append(f'  {p.get("name") or "contents"}: {_typ(p)}{acc}{_desc(p)}')
+        for tag,name,e in _members(n):
+            if tag == 'element': lines.append(f'  element: {name}')
+            else:
+                acc = ' (r/o)' if e.get('access')=='r' else ''
+                lines.append(f'  {name}: {_typ(e)}{acc}{_desc(e)}')
     cmds = dict.fromkeys(cmd for n in nodes for x in n.findall('responds-to') if (cmd := x.get('command') or x.get('name')))
     if cmds: lines.append(f'  responds to: {", ".join(cmds)}')
     return lines
@@ -155,7 +163,6 @@ def _fmt_enum(c):
 
 _fmts = {'command': _fmt_cmd, 'class': _fmt_cls, 'record-type': _fmt_cls, 'enumeration': _fmt_enum}
 _suite_tags = (('command','commands'), ('class','classes'), ('record-type','records'), ('class-extension','extends'), ('enumeration','enumerations'))
-_children = ('parameter', 'property', 'enumerator', 'element', 'contents')
 
 
 def _suite_summary(s):
@@ -169,7 +176,7 @@ def _fmt_suite(s, r):
         entries = (e.get('extends') or e.get('name') for e in s.findall(tag))
         names = [n for n in entries if n and (not r or r.search(n))]
         if names: lines.append(f'  {lbl}: {", ".join(names)}')
-    return '\n'.join(lines)
+    return lines
 
 
 def sd(
@@ -183,18 +190,17 @@ def sd(
     if name is None: return _Doc('\n'.join(map(_suite_summary, root.iter('suite'))))
     key = _term(name)
     r = re.compile(pat, re.I) if pat else None
-    exts = [e for e in root.iter('class-extension') if _term(e.get('extends'))==key]
-    blocks = [_fmt_cls(e, exts) if tag=='class' else fmt(e)
-              for tag,fmt in _fmts.items() for e in root.iter(tag) if _term(e.get('name'))==key]
+    def matches(tag, attr='name'): return [e for e in root.iter(tag) if _term(e.get(attr))==key]
+    exts = matches('class-extension', 'extends')
+    blocks = [_fmt_cls(e, exts) if tag=='class' else fmt(e) for tag,fmt in _fmts.items() for e in matches(tag)]
     if not blocks and exts: blocks = [_fmt_cls(exts[0], exts[1:])]
-    if blocks:
-        if r:
-            blocks = [[head, *(l for l in lines if r.search(l))] for head,*lines in blocks]
-            blocks = [b for b in blocks if len(b)>1] or blocks
-        return _Doc('\n\n'.join('\n'.join(b) for b in blocks))
-    suites = [_fmt_suite(s, r) for s in root.iter('suite') if _term(s.get('name'))==key]
-    if suites: return _Doc('\n\n'.join(suites))
-    raise KeyError(f'{name!r} not found in sdef; try sdfind')
+    if not blocks:
+        blocks = [_fmt_suite(s, r) for s in matches('suite')]
+        if not blocks: raise KeyError(f'{name!r} not found in sdef; try sdfind')
+    elif r:
+        blocks = [[head, *filter(r.search, lines)] for head,*lines in blocks]
+        blocks = [b for b in blocks if len(b)>1] or blocks
+    return _Doc('\n\n'.join('\n'.join(b) for b in blocks))
 
 
 def sdfind(
@@ -205,15 +211,16 @@ def sdfind(
 ) -> list[tuple[str, str, str]]:
     "Search `app`'s `.sdef` names and descriptions by regex, returning aligned `(kind, name, description)` rows with child nodes as `parent.name`."
     r = re.compile(pat, re.I)
-    res, root = _Rows(), _sdef(app)
-    parents = {c: p for p in root.iter() for c in p}
-    for e in root.iter():
-        if e.tag == 'contents' and e.get('hidden') == 'yes': continue
-        tag = 'property' if e.tag == 'contents' else e.tag
-        if (tag not in _fmts and e.tag not in _children) or (kind and tag != kind): continue
-        n = (e.get('type') if e.tag == 'element' else e.get('name')) or ('contents' if e.tag == 'contents' else '')
-        d = e.get('description') or ''
-        if not (r.search(n) or r.search(d)): continue
-        if e.tag in _children and (pn := parents[e].get('name') or parents[e].get('extends')): n = f'{pn}.{n}'
-        res.append((tag, n, d if len(d)<=maxlen else d[:maxlen]+'...'))
+    res = _Rows()
+    def add(tag, name, node, parent=None):
+        if kind and tag != kind: return
+        d = node.get('description', '')
+        if not (r.search(name) or r.search(d)): return
+        if parent: name = f'{parent}.{name}'
+        res.append((tag, name, d if len(d)<=maxlen else d[:maxlen]+'...'))
+    for node in _sdef(app).iter():
+        if node.tag not in _fmts and node.tag != 'class-extension': continue
+        name = node.get('name') or node.get('extends', '')
+        if node.tag in _fmts: add(node.tag, name, node)
+        for tag,child,e in _members(node): add(tag, child, e, name)
     return res
