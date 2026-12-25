@@ -48,6 +48,9 @@ def vocab(app, pat: str = '') -> list[tuple[str, str]]:
     return sorted(res)
 
 
+def _truncate(s, maxlen): return s if len(s)<=maxlen else s[:maxlen]+'...'
+
+
 def props(
     ref,                    # Live `appscript` object reference
     pat: str | None = None, # Optional case-insensitive regex filtering property names
@@ -55,13 +58,11 @@ def props(
     timeout: int = 15,      # AppleEvent timeout in seconds
 ) -> dict[str, str]:        # `{property_name: truncated_repr}` mapping
     "Return `ref.properties.get()` as a readable `{name: truncated_repr}` dict, optionally filtered by `pat`."
-    r = re.compile(pat, re.I) if pat else None
+    r = re.compile(pat or '', re.I)
     res = {}
     for key, v in ref.properties.get(timeout=timeout).items():
-        n = str(key).removeprefix('k.')
-        if r and not r.search(n): continue
-        s = repr(v)
-        res[n] = s if len(s) <= maxlen else s[:maxlen] + '...'
+        name = str(key).removeprefix('k.')
+        if r.search(name): res[name] = _truncate(repr(v), maxlen)
     return res
 
 
@@ -217,7 +218,7 @@ def sdfind(
         d = node.get('description', '')
         if not (r.search(name) or r.search(d)): return
         if parent: name = f'{parent}.{name}'
-        res.append((tag, name, d if len(d)<=maxlen else d[:maxlen]+'...'))
+        res.append((tag, name, _truncate(d, maxlen)))
     for node in _sdef(app).iter():
         if node.tag not in _fmts and node.tag != 'class-extension': continue
         name = node.get('name') or node.get('extends', '')
